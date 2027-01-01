@@ -1,8 +1,12 @@
 """Windows UI startup and asynchronous opponent handoff smoke test."""
 import time
+import tempfile
+from pathlib import Path
 import tkinter as tk
+from tkinter import ttk
 from app import App
 from engine import Game, WHITE, BLACK
+from appearance import Preferences, PRESETS, load_preferences
 
 
 def wait_for_human(root, app):
@@ -17,8 +21,10 @@ def wait_for_human(root, app):
 
 def main():
     root = tk.Tk()
+    temp = tempfile.TemporaryDirectory()
+    path = Path(temp.name)/"appearance.json"
     try:
-        app = App(root)
+        app = App(root, preferences_path=path)
         root.update()
         assert app.game.cash[WHITE] == 22
         assert app.computer_color == BLACK
@@ -51,8 +57,46 @@ def main():
         assert app.game.turn == BLACK and app.ai_job is None
         assert app.end_btn.cget("state") == "normal"
         print("Desktop startup, computer turns for both colors and local mode passed.")
+
+        # Exercise modal settings controls, real preview rendering, theme rebuild,
+        # persistence, piece image and legacy glyph drawing, and in-progress game continuity.
+        g = app.game
+        app.selected = (0,1)
+        snapshot = (g.turn, dict(g.cash), repr(g.board), list(g.log))
+        app.appearance_dialog()
+        root.update()
+        dlg = next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel) and w.title()=="Appearance")
+        def all_children(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from all_children(child)
+        combos = [w for w in all_children(dlg) if isinstance(w,ttk.Combobox)]
+        assert len(combos)==4
+        combos[0].set("The Study")
+        combos[0].event_generate("<<ComboboxSelected>>")
+        root.update()
+        assert combos[1].get()=="Parchment" and combos[2].get()=="Walnut"
+        next(w for w in all_children(dlg) if isinstance(w,tk.Button) and w.cget("text")=="Apply").invoke()
+        root.update()
+        assert app.preferences == Preferences(*PRESETS["The Study"])
+        assert load_preferences(path) == app.preferences
+        assert app.game is g and app.selected==(0,1)
+        assert snapshot == (g.turn,dict(g.cash),repr(g.board),list(g.log))
+        assert "board" in app._art_images
+        app.apply_appearance(Preferences("High Contrast","Slate","Classic glyphs"))
+        root.update()
+        assert app.preferences.pieces == "Classic glyphs"
+        assert app.game is g and load_preferences(path)==app.preferences
+        app.apply_appearance(Preferences("Midnight","Nightfall","Modern"))
+        root.update()
+        assert len(app._art_images)>1
+        app.apply_appearance(Preferences("Parchment","Rosewood","Medallions"))
+        root.update()
+        assert len(app._art_images)>1
+        print("Appearance presets, preview, persistence, all piece rendering modes and game continuity passed.")
     finally:
         root.destroy()
+        temp.cleanup()
 
 
 if __name__ == "__main__":
