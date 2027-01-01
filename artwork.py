@@ -9,6 +9,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageColor
 from appearance import BOARDS
 from engine import WHITE
+from piece_styles import ADDITIONAL_SETS, render_additional
 
 S = 256
 
@@ -183,6 +184,8 @@ def polygon(draw, xy, fill, outline, width=5):
 
 def create_piece(kind, color, style):
     """Render a single chess piece at source resolution with an alpha channel."""
+    if style in ADDITIONAL_SETS:
+        return render_additional(kind,color,style,material_tile)
     img = Image.new("RGBA", (S, S), (0,0,0,0))
     d = ImageDraw.Draw(img)
     white = color == WHITE
@@ -274,11 +277,11 @@ def create_piece(kind, color, style):
     return img
 
 
-@lru_cache(maxsize=48)
+@lru_cache(maxsize=240)
 def source_piece(kind, color, style):
     return create_piece(kind, color, style)
 
 
 @lru_cache(maxsize=256)
 def piece_image(kind, color, style, size):
-    return source_piece(kind, color, style).resize((size,size), Image.Resampling.LANCZOS)
+    return source_piece(kind, color, style).resize((size,size), Image.Resampling.NEAREST if style == "Retro Pixel" else Image.Resampling.LANCZOS)

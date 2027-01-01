@@ -100,7 +100,12 @@ def boards_in_family(family):
     return tuple(name for name, style in BOARDS.items() if finish is None or style.finish == finish)
 
 
-PIECE_SETS = ("Regency", "Modern", "Medallions", "Classic glyphs")
+PIECE_SETS = (
+    "Regency", "Modern", "Medallions",
+    "Staunton", "Tournament", "Art Deco", "Linework", "Heraldic",
+    "Carved Wood", "Steel & Brass", "Marble & Onyx", "Porcelain", "Crystal",
+    "Gothic", "Relief", "Notation Tiles", "Retro Pixel", "Neon", "Classic glyphs",
+)
 
 PRESETS = {
     "Clubhouse": ("Graphite", "Meadow", "Regency"),
@@ -116,6 +121,16 @@ PRESETS = {
     "Palazzo": ("Parchment", "Calacatta Gold", "Medallions"),
     "Mahogany Study": ("Woodland", "Mahogany", "Regency"),
     "Titanium Night": ("Midnight", "Titanium", "Modern"),
+    "Tournament Hall": ("Graphite", "Meadow", "Tournament"),
+    "Sculptor's Gallery": ("High Contrast", "Nero & Bianco", "Marble & Onyx"),
+    "Deco Lounge": ("Parchment", "Champagne Gold", "Art Deco"),
+    "Carver's Studio": ("Woodland", "White Oak", "Carved Wood"),
+    "Gilded Club": ("Graphite", "Brushed Steel", "Steel & Brass"),
+    "Porcelain Palace": ("Parchment", "Calacatta Gold", "Porcelain"),
+    "Retro Arcade": ("Midnight", "Nightfall", "Retro Pixel"),
+    "Cathedral": ("Midnight", "Rosso Levanto", "Gothic"),
+    "Relief Gallery": ("Graphite", "Slate", "Relief"),
+    "Notation Club": ("High Contrast", "Meadow", "Notation Tiles"),
 }
 
 

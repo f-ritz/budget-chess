@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from app import App
 from engine import Game, WHITE, BLACK
-from appearance import Preferences, PRESETS, boards_in_family, load_preferences
+from appearance import Preferences, PRESETS, PIECE_SETS, boards_in_family, load_preferences
 
 
 def wait_for_human(root, app):
@@ -85,9 +85,14 @@ def main():
         combos[3].event_generate("<<ComboboxSelected>>")
         root.update()
         assert combos[0].get()=="Copperworks"
+        assert tuple(combos[4]["values"])==PIECE_SETS
+        combos[4].set("Steel & Brass")
+        combos[4].event_generate("<<ComboboxSelected>>")
+        root.update()
+        assert combos[0].get()=="Custom"
         next(w for w in all_children(dlg) if isinstance(w,tk.Button) and w.cget("text")=="Apply").invoke()
         root.update()
-        assert app.preferences == Preferences(*PRESETS["Copperworks"])
+        assert app.preferences == Preferences("Parchment","Copper","Steel & Brass")
         assert load_preferences(path) == app.preferences
         assert app.game is g and app.selected==(0,1)
         assert snapshot == (g.turn,dict(g.cash),repr(g.board),list(g.log))
@@ -102,7 +107,13 @@ def main():
         app.apply_appearance(Preferences("Parchment","Calacatta Gold","Medallions"))
         root.update()
         assert len(app._art_images)>1
-        print("Appearance presets, material-family filter, preview, persistence, all piece rendering modes and game continuity passed.")
+        # Apply distinct new raster styles and verify all live pieces are recreated.
+        for style in ("Staunton","Gothic","Retro Pixel","Notation Tiles","Marble & Onyx"):
+            app.apply_appearance(Preferences("Graphite","Meadow",style))
+            root.update()
+            assert app.preferences.pieces==style
+            assert len(app._art_images)>1 and app.game is g
+        print("Appearance presets, material-family filter, expanded piece selector, preview, persistence, new rendering modes and game continuity passed.")
     finally:
         root.destroy()
         temp.cleanup()

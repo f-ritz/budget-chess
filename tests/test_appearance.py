@@ -4,8 +4,9 @@ import unittest
 from pathlib import Path
 
 from appearance import (THEMES, BOARDS, BOARD_FAMILIES, boards_in_family, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences)
-from artwork import board_image, material_tile, piece_image
-from PIL import ImageStat
+from artwork import board_image, material_tile, piece_image, create_piece
+from piece_styles import ADDITIONAL_SETS
+from PIL import Image, ImageStat, ImageChops
 import hashlib
 from engine import WHITE, BLACK
 
@@ -87,6 +88,41 @@ class AppearanceTests(unittest.TestCase):
                         self.assertEqual(im.size,(80,80))
                         self.assertEqual(im.getpixel((0,0))[3],0)
                         self.assertGreater(im.getchannel("A").getextrema()[1],240)
+
+    def test_piece_sets_include_all_new_and_legacy_styles(self):
+        self.assertEqual(len(PIECE_SETS),19)
+        self.assertEqual(len(set(PIECE_SETS)),19)
+        self.assertEqual(set(PIECE_SETS)-set(ADDITIONAL_SETS),{"Regency","Modern","Medallions","Classic glyphs"})
+        for style in PIECE_SETS:
+            self.assertEqual(Preferences.from_dict({"pieces":style}).pieces,style)
+
+    def test_styles_visually_distinct_and_sides_readable_at_small_scale(self):
+        fingerprints=set()
+        for style in PIECE_SETS[:-1]:
+            sig=hashlib.sha256()
+            with self.subTest(style=style):
+                for kind in "KQRBNP":
+                    white=piece_image(kind,WHITE,style,40)
+                    black=piece_image(kind,BLACK,style,40)
+                    # Compare how the sprites look on a mid-tone board, not invisible pixels.
+                    w=Image.new("RGBA",(40,40),"#8c968d"); w.alpha_composite(white)
+                    b=Image.new("RGBA",(40,40),"#8c968d"); b.alpha_composite(black)
+                    delta=ImageStat.Stat(ImageChops.difference(w.convert("RGB"),b.convert("RGB")))
+                    self.assertGreater(sum(delta.mean)/3,7)
+                    for im in (white,black):
+                        box=im.getchannel("A").getbbox()
+                        self.assertIsNotNone(box)
+                        self.assertGreaterEqual(box[2]-box[0],14)
+                        self.assertGreaterEqual(box[3]-box[1],18)
+                        sig.update(im.tobytes())
+                fingerprints.add(sig.hexdigest())
+        self.assertEqual(len(fingerprints),len(PIECE_SETS)-1)
+
+    def test_material_piece_rendering_is_deterministic(self):
+        for style in ("Carved Wood","Steel & Brass","Marble & Onyx","Porcelain","Crystal"):
+            with self.subTest(style=style):
+                self.assertEqual(create_piece("N",WHITE,style).tobytes(),
+                                 create_piece("N",WHITE,style).tobytes())
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from PIL import ImageTk
 from appearance import (THEMES, BOARDS, BOARD_FAMILIES, boards_in_family, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences)
 from artwork import board_image, piece_image
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 PIECES = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
 FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 PIECE_FONT = "Segoe UI Symbol" if sys.platform == "win32" else "DejaVu Sans"
