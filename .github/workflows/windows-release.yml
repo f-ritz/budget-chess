@@ -6,6 +6,7 @@ on:
     paths:
       - 'app.py'
       - 'engine.py'
+      - 'computer.py'
       - 'tools/**'
       - 'tests/**'
       - 'installer/**'
@@ -35,7 +36,7 @@ jobs:
       - name: Generate application icon
         run: python tools/make_icon.py
       - name: Verify desktop UI starts
-        run: python -c "import tkinter as tk; from app import App; root = tk.Tk(); app = App(root); root.update(); assert app.game.cash['White'] == 22; root.destroy()" 
+        run: python -m tools.smoke_gui
       - name: Build Windows executable
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name BudgetChess --icon budget-chess.ico --add-data "budget-chess.ico;." --add-data "LICENSE;." app.py
       - name: Build Windows installer
@@ -58,15 +59,16 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0
-          name: Budget Chess 0.1.0
+          tag_name: v0.2.0
+          name: Budget Chess 0.2.0
           target_commitish: ${{ github.sha }}
           files: release/*.exe
           fail_on_unmatched_files: true
           body: |
-            First playable release of Budget Chess for Windows x64.
-            Local two-player chess with piece-dependent upkeep, cumulative treasuries,
-            paid movement, special moves, voluntary dismissal, configurable income,
-            optional desertion or bankruptcy, and king-capture victory.
+            Added a lightweight offline computer opponent for Budget Chess.
+            Play either White or Black, or select local multiplayer. The computer
+            evaluates affordable moves, makes captures, protects its king, promotes
+            pawns and banks cash when it has no worthwhile move. No network or
+            external AI dependencies. All original game rules remain unchanged.
             Includes both a per-user installer and a portable executable.
-            This initial build is unsigned; Windows SmartScreen may warn about an unrecognized publisher.
+            This build is unsigned; Windows SmartScreen may warn about an unrecognized publisher.

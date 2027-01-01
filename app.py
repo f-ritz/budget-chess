@@ -4,8 +4,9 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox
 from engine import Game, WHITE, BLACK, NAMES, UPKEEP, RuleError, notation
+from computer import choose_action
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 BG = "#111b23"
 PANEL = "#1b2933"
 LINE = "#344652"
@@ -37,12 +38,15 @@ class App:
             except tk.TclError:
                 pass
         self.game = Game()
+        self.computer_color = BLACK
+        self.ai_job = None
+        self.ai_paused = False
         self.selected = None
         self.flipped = False
         self.board_size = 0
         self.board_origin = (0, 0)
         self.square_size = 1
-        self.status = tk.StringVar(value="Select a white piece to begin.")
+        self.status = tk.StringVar(value="You play White. Select a piece to begin.")
         self.build()
         self.refresh()
         root.bind("<Escape>", lambda e: self.clear_selection())
@@ -194,24 +198,25 @@ class App:
 
     def refresh(self):
         g = self.game
-        self.turn_banner.configure(text=f"{g.winner} wins — {g.end_reason}" if g.winner else f"Round {g.round}  ·  {g.turn} to move")
+        self.turn_banner.configure(text=f"{g.winner} wins — {g.end_reason}" if g.winner else f"Round {g.round}  ·  {g.turn} to move" + (" · computer" if self.ai_turn() else ""))
         for color, (card, name, cash, upkeep) in self.players.items():
             card.configure(highlightbackground=GOLD if color == g.turn else LINE)
-            name.configure(fg=TEXT if color == g.turn else MUTED)
+            suffix = " · CPU" if color == self.computer_color else " · You" if self.computer_color else ""
+            name.configure(text=color + suffix, fg=TEXT if color == g.turn else MUTED)
             cash.configure(text=dollars(g.cash[color]))
             upkeep.configure(text=f"Next upkeep: {dollars(g.upkeep(color))}")
         for key, value in (("income", g.turn_income), ("upkeep", -g.turn_upkeep),
                            ("move", -g.turn_movement), ("severance", -g.turn_severance)):
             self.ledger[key].configure(text=("+" if key == "income" else "−" if value else "") + dollars(abs(value)))
         p = g.board.get(self.selected)
-        if p and p.color == g.turn:
+        if p and p.color == g.turn and not self.ai_turn():
             cost = 2*UPKEEP[p.kind]
             self.selection_label.configure(text=f"{p.color} {NAMES[p.kind]} · {notation(self.selected)}\nUpkeep {dollars(UPKEEP[p.kind])}" + (" · already moved" if p.used else ""))
             self.dismiss_btn.configure(text=f"Dismiss · {dollars(cost)}", state="normal" if p.kind != "K" and not g.winner and cost <= g.cash[g.turn] else "disabled")
         else:
-            self.selection_label.configure(text="Select a piece")
+            self.selection_label.configure(text="Computer is moving…" if self.ai_turn() else "Select a piece")
             self.dismiss_btn.configure(text="Dismiss piece", state="disabled")
-        self.end_btn.configure(state="disabled" if g.winner else "normal")
+        self.end_btn.configure(text="Computer turn" if self.ai_turn() else "End turn", state="disabled" if g.winner or self.ai_turn() else "normal")
         if len(g.log) != self.log_length:
             self.history.configure(state="normal")
             if self.log_length == 0:
@@ -228,7 +233,7 @@ class App:
         self.refresh()
 
     def click(self, event):
-        if self.game.winner:
+        if self.game.winner or self.ai_turn():
             return
         self.canvas.focus_set()
         ox, oy = self.board_origin
@@ -279,6 +284,8 @@ class App:
         return result[0] if result else None
 
     def dismiss(self):
+        if self.game.winner or self.ai_turn():
+            return
         p = self.game.board.get(self.selected)
         if not p:
             return
@@ -293,28 +300,69 @@ class App:
             self.status.set(str(e))
 
     def end_turn(self):
-        if self.game.winner:
+        if self.game.winner or self.ai_turn():
             return
         self.game.end_turn()
         self.selected = None
         self.status.set(f"{self.game.winner} wins!" if self.game.winner else f"{self.game.turn} to move. Unspent cash has carried over.")
         self.refresh()
+        self.schedule_ai()
+
+    def ai_turn(self):
+        return self.game.winner is None and self.computer_color == self.game.turn
+
+    def cancel_ai(self):
+        if self.ai_job is not None:
+            self.root.after_cancel(self.ai_job)
+            self.ai_job = None
+
+    def schedule_ai(self):
+        if self.ai_turn() and self.ai_job is None and not self.ai_paused:
+            self.ai_job = self.root.after(260, self.ai_step)
+
+    def ai_step(self):
+        self.ai_job = None
+        if not self.ai_turn() or self.ai_paused:
+            return
+        choice = choose_action(self.game)
+        if choice is None:
+            self.game.end_turn()
+            self.status.set(f"{self.game.winner} wins!" if self.game.winner else
+                            f"Computer ended its turn. {self.game.turn} to move.")
+        else:
+            move = choice.move
+            self.game.move(move.source, move.target, choice.promotion)
+            self.status.set(f"{self.game.winner} wins!" if self.game.winner else
+                            f"Computer: {notation(move.source)} → {notation(move.target)} · {dollars(move.cost)}")
+        self.selected = None
+        self.refresh()
+        self.schedule_ai()
 
     def flip(self):
         self.flipped = not self.flipped
         self.draw()
 
     def new_game(self):
+        if self.ai_paused:
+            return
+        self.ai_paused = True
+        self.cancel_ai()
         if not messagebox.askyesno("New game", "Discard the current match and start a new game?", parent=self.root):
+            self.ai_paused = False
+            self.schedule_ai()
             return
         dlg = tk.Toplevel(self.root)
         dlg.title("New match")
         dlg.configure(bg=PANEL, padx=18, pady=18)
         dlg.transient(self.root)
         dlg.grab_set()
-        income = tk.StringVar(value="100")
-        policy = tk.StringVar(value="desertion")
-        self.label(dlg, "Income per player each turn ($)", TEXT, 11, True).pack(anchor="w")
+        income = tk.StringVar(value=str(self.game.income))
+        policy = tk.StringVar(value=self.game.shortfall)
+        mode = tk.StringVar(value=self.computer_color or "Local")
+        self.label(dlg, "Opponent", TEXT, 11, True).pack(anchor="w")
+        for value, caption in ((BLACK, "Computer · play White"), (WHITE, "Computer · play Black"), ("Local", "Local two-player")):
+            ttk.Radiobutton(dlg, text=caption, value=value, variable=mode).pack(anchor="w", pady=3)
+        self.label(dlg, "Income per player each turn ($)", TEXT, 11, True).pack(anchor="w", pady=(12, 0))
         ttk.Spinbox(dlg, from_=5, to=500, textvariable=income, width=12).pack(fill="x", pady=(8, 15))
         self.label(dlg, "If upkeep cannot be paid", TEXT, 11, True).pack(anchor="w")
         ttk.Radiobutton(dlg, text="Random non-king desertion", value="desertion", variable=policy).pack(anchor="w", pady=4)
@@ -326,11 +374,18 @@ class App:
                 messagebox.showerror("Invalid settings", str(e), parent=dlg)
                 return
             self.game = g
+            self.computer_color = mode.get() if mode.get() in (WHITE, BLACK) else None
+            self.flipped = self.computer_color == WHITE
             self.selected = None
             self.log_length = 0
-            self.status.set("Select a white piece to begin.")
+            self.status.set(f"{g.winner} wins!" if g.winner else "Computer plays first…" if self.ai_turn() else "Select a white piece to begin.")
             self.refresh()
+            close()
+        def close():
             dlg.destroy()
+            self.ai_paused = False
+            self.schedule_ai()
+        dlg.protocol("WM_DELETE_WINDOW", close)
         self.button(dlg, "Start match", start, True).pack(fill="x", pady=(14, 0))
 
     def rules(self):
@@ -341,7 +396,7 @@ class App:
         self.label(dlg, "Budget Chess", GOLD, 17, True).pack(anchor="w", pady=(0, 8))
         text = tk.Text(dlg, wrap="word", font=(FONT,11), bg=PANEL, fg=TEXT, relief="flat", highlightthickness=0)
         text.pack(fill="both", expand=True)
-        text.insert("1.0", """Two local players share this board. Capture the enemy king to win.
+        text.insert("1.0", """Play against the computer or share the board with a local opponent. Capture the enemy king to win. Choose your color or local multiplayer in New game.
 
 ECONOMY
 Each turn starts with income (normally $100) minus upkeep. Unspent money remains in your treasury.

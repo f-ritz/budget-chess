@@ -1,10 +1,14 @@
 # Budget Chess
 
-**Chess with logistics!** Budget Chess is a lightweight, standalone Windows desktop game for two local players. A standard chess board meets a persistent economy: pay upkeep, move within your treasury, and decide which pieces are worth keeping.
+**Chess with logistics!** Budget Chess is a lightweight, standalone Windows desktop game for solo or local two-player matches. A standard chess board meets a persistent economy: pay upkeep, move within your treasury, and decide which pieces are worth keeping.
 
 ## Downloads
 
 [Windows releases](https://github.com/f-ritz/budget-chess/releases) — the x64 installer adds a Start Menu shortcut and an optional desktop shortcut. The portable executable requires no installation. Initial builds are unsigned and may trigger a SmartScreen warning.
+
+## Computer opponent
+
+By default, you play White against the built-in computer. Select **New game** to play Black against the computer or choose local two-player mode. The offline opponent uses the same legal moves, treasury and upkeep rules as a human. It evaluates affordable moves one at a time, prioritizing captures, king safety, promotion and development, while considering movement cost and sometimes passing to retain cash. It does not search complete multi-move turns or strategically dismiss pieces yet.
 
 ## Rules
 
@@ -43,4 +47,4 @@ For Windows packaging, the GitHub Actions workflow runs the game-engine tests, g
 
 ## Status
 
-Version 0.1.0 supports hot-seat local multiplayer. AI opponents, network multiplayer and match persistence are not included yet.
+Version 0.2.0 supports a built-in computer opponent and hot-seat local multiplayer. Network multiplayer and match persistence are not included yet.

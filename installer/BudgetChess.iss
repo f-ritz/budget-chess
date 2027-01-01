@@ -1,5 +1,5 @@
 #define MyAppName "Budget Chess"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "Fritz Wolfram"
 #define MyAppExeName "BudgetChess.exe"
 [Setup]
