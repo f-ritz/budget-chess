@@ -1,0 +1,55 @@
+name: Update published release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-release-notes-once.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release-notes:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Update and verify release descriptions only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          
+          notes = json.loads(r'''{"v0.1.0":"## First playable release\n\nWelcome to **Budget Chess**, a chess variant where managing your treasury matters just as much as controlling the board. This first Windows release introduces the complete economic ruleset for local two-player matches.\n\n### Features\n\n- Turn-based income, piece-dependent maintenance and cash reserves.\n- Paid movement, with multiple different pieces allowed to move in a single turn.\n- Voluntary piece dismissal with severance, configurable income, and optional desertion or bankruptcy when upkeep cannot be paid.\n- Castling, en passant and promotion, with victory determined by capturing the opposing king.\n- Local two-player play and a turn history.\n\n### Download for Windows (64-bit)\n\n- [Windows installer](https://github.com/f-ritz/budget-chess/releases/download/v0.1.0/BudgetChess-Setup-x64.exe) — install for the current user.\n- [Portable edition](https://github.com/f-ritz/budget-chess/releases/download/v0.1.0/BudgetChess-Portable-x64.exe) — run without installation.\n\nThe executables are unsigned; Windows SmartScreen may display an unrecognized-publisher warning.\n","v0.2.0":"## Computer opponent\n\nPlay Budget Chess solo against a built-in, offline computer opponent, or continue playing locally with a friend.\n\n### What's new\n\n- Play as either White or Black against the computer.\n- The opponent follows the same income, upkeep and movement constraints as the player.\n- Its lightweight strategy considers affordable moves, captures, king safety, pawn promotion and opportunities to save cash.\n- No network connection or external AI service is required.\n\nAll original rules and local two-player play remain available.\n\n### Download for Windows (64-bit)\n\n- [Windows installer](https://github.com/f-ritz/budget-chess/releases/download/v0.2.0/BudgetChess-Setup-x64.exe) — install for the current user.\n- [Portable edition](https://github.com/f-ritz/budget-chess/releases/download/v0.2.0/BudgetChess-Portable-x64.exe) — run without installation.\n\nThe executables are unsigned; Windows SmartScreen may display an unrecognized-publisher warning.\n","v0.3.0":"## Appearance update\n\nPersonalize your game with the first collection of board finishes, piece styles and interface themes.\n\n### What's new\n\n- **9 board finishes**, including procedural wood and marble.\n- **4 piece styles:** Regency, Modern, Medallions and Classic glyphs.\n- **6 interface themes** and **7 coordinated presets**.\n- Live appearance previews, with preferences saved between sessions.\n- Change appearance during a match without affecting the position or treasury.\n- Improved last-move highlighting and consistent move-cost indicators.\n\nThe economic rules, computer opponent and local multiplayer are unchanged.\n\n### Download for Windows (64-bit)\n\n- [Windows installer](https://github.com/f-ritz/budget-chess/releases/download/v0.3.0/BudgetChess-Setup-x64.exe) — install for the current user.\n- [Portable edition](https://github.com/f-ritz/budget-chess/releases/download/v0.3.0/BudgetChess-Portable-x64.exe) — run without installation.\n\nThe executables are unsigned; Windows SmartScreen may display an unrecognized-publisher warning.\n","v0.4.0":"## Board materials collection\n\nChoose from an expanded collection of materials, from rich hardwood grain to polished stone and brushed metals.\n\n### What's new\n\n- **31 board finishes:** 10 hardwoods, 8 marbles, 8 metals and 5 solid-color palettes.\n- Procedurally rendered woodgrain, mineral veining and metallic reflections.\n- A board-finish category filter to make browsing the collection easier.\n- **13 coordinated appearance presets.**\n\nAll 4 existing piece styles and saved preferences remain compatible. Gameplay, offline AI and local two-player play are unchanged.\n\n### Download for Windows (64-bit)\n\n- [Windows installer](https://github.com/f-ritz/budget-chess/releases/download/v0.4.0/BudgetChess-Setup-x64.exe) — install for the current user.\n- [Portable edition](https://github.com/f-ritz/budget-chess/releases/download/v0.4.0/BudgetChess-Portable-x64.exe) — run without installation.\n\nThe executables are unsigned; Windows SmartScreen may display an unrecognized-publisher warning.\n","v0.5.0":"## Piece collection\n\nExpress your style with Budget Chess's most extensive appearance update. The game now features **19 original piece sets, 31 boards, 6 interface themes and 23 coordinated presets** — 3,534 possible combinations.\n\n### What's new\n\n- **Traditional:** Staunton and Tournament.\n- **Decorative:** Art Deco, Linework, Gothic, Relief and Heraldic.\n- **Material-inspired:** Carved Wood, Steel & Brass, Marble & Onyx, Porcelain and Crystal.\n- **Graphic:** Notation Tiles, Retro Pixel and Neon.\n- Refined sculpted silhouettes, procedural material treatments and high-contrast edge details for better piece readability.\n- Every piece set is compatible with every board finish, and existing appearance preferences are preserved.\n\nAll economic rules, offline AI and local multiplayer are unchanged.\n\n### Download for Windows (64-bit)\n\n- [Windows installer](https://github.com/f-ritz/budget-chess/releases/download/v0.5.0/BudgetChess-Setup-x64.exe) — install for the current user.\n- [Portable edition](https://github.com/f-ritz/budget-chess/releases/download/v0.5.0/BudgetChess-Portable-x64.exe) — run without installation.\n\nThe executables are unsigned; Windows SmartScreen may display an unrecognized-publisher warning.\n"}''')
+          repo = os.environ["GITHUB_REPOSITORY"]
+          assert repo == "f-ritz/budget-chess"
+          
+          def api(path, payload=None):
+              args = ["gh", "api", "repos/" + repo + "/" + path]
+              if payload is not None:
+                  args += ["--method", "PATCH", "--input", "-"]
+              return json.loads(subprocess.check_output(args, input=None if payload is None else json.dumps(payload), text=True))
+          
+          def immutable_fields(release):
+              return {key: release[key] for key in ("id", "tag_name", "target_commitish", "name", "draft", "prerelease")}, [(a["id"], a["name"], a["size"], a.get("digest")) for a in release["assets"]]
+          
+          latest_id = api("releases/latest")["id"]
+          before = {tag: api("releases/tags/" + tag) for tag in notes}
+          for tag, release in before.items():
+              assert release["tag_name"] == tag and not release["draft"] and not release["prerelease"], tag
+              assert {"BudgetChess-Setup-x64.exe", "BudgetChess-Portable-x64.exe"} <= {a["name"] for a in release["assets"]}, tag
+          for tag, body in notes.items():
+              old = before[tag]
+              api("releases/" + str(old["id"]), {"body": body})
+              new = api("releases/tags/" + tag)
+              assert new["body"].rstrip() == body.rstrip(), tag
+              assert immutable_fields(new) == immutable_fields(old), tag
+              print(f"Verified {tag}: notes updated; tag, title, status and assets unchanged.", flush=True)
+          assert api("releases/latest")["id"] == latest_id
+          print("All five release notes verified; latest release unchanged.")
+          PY
