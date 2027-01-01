@@ -1,0 +1,378 @@
+"""Budget Chess desktop application."""
+import sys
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, messagebox
+from engine import Game, WHITE, BLACK, NAMES, UPKEEP, RuleError, notation
+
+VERSION = "0.1.0"
+BG = "#111b23"
+PANEL = "#1b2933"
+LINE = "#344652"
+TEXT = "#f0f2ef"
+MUTED = "#adbdc1"
+GOLD = "#f0c677"
+LIGHT = "#e6ddca"
+DARK = "#7f9b90"
+PIECES = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
+FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+PIECE_FONT = "Segoe UI Symbol" if sys.platform == "win32" else "DejaVu Sans"
+
+
+def dollars(n):
+    return f"${n:,}"
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        root.title(f"Budget Chess {VERSION}")
+        root.configure(bg=BG)
+        root.geometry("1180x815")
+        root.minsize(880, 620)
+        icon = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "budget-chess.ico"
+        if icon.exists():
+            try:
+                root.iconbitmap(str(icon))
+            except tk.TclError:
+                pass
+        self.game = Game()
+        self.selected = None
+        self.flipped = False
+        self.board_size = 0
+        self.board_origin = (0, 0)
+        self.square_size = 1
+        self.status = tk.StringVar(value="Select a white piece to begin.")
+        self.build()
+        self.refresh()
+        root.bind("<Escape>", lambda e: self.clear_selection())
+        root.bind("<Control-n>", lambda e: self.new_game())
+        root.bind("<Return>", lambda e: self.end_turn() if e.widget == self.canvas else None)
+
+    def button(self, parent, text, command, primary=False):
+        return tk.Button(parent, text=text, command=command, bg=GOLD if primary else LINE,
+                         fg=BG if primary else TEXT, activebackground="#d9b365" if primary else "#536675",
+                         activeforeground=BG if primary else TEXT, disabledforeground="#78878c",
+                         font=(FONT, 10, "bold"), relief="flat", bd=0, padx=12, pady=8,
+                         highlightthickness=0, cursor="hand2")
+
+    def label(self, parent, text="", color=TEXT, size=10, bold=False, bg=PANEL, **kwargs):
+        return tk.Label(parent, text=text, fg=color, bg=bg, font=(FONT, size, "bold" if bold else "normal"), **kwargs)
+
+    def build(self):
+        top = tk.Frame(self.root, bg=BG)
+        top.pack(fill="x", padx=22, pady=(18, 12))
+        brand = tk.Frame(top, bg=BG)
+        brand.pack(side="left")
+        self.label(brand, "BUDGET CHESS", GOLD, 20, True, BG).pack(anchor="w")
+        self.label(brand, "Chess with logistics", MUTED, 10, bg=BG).pack(anchor="w")
+        self.button(top, "New game", self.new_game).pack(side="right", padx=(8, 0))
+        self.button(top, "Rules", self.rules).pack(side="right", padx=(8, 0))
+        self.button(top, "Flip board", self.flip).pack(side="right")
+
+        main = tk.Frame(self.root, bg=BG)
+        main.pack(fill="both", expand=True, padx=22, pady=(0, 14))
+        main.grid_columnconfigure(0, weight=1, minsize=400)
+        main.grid_columnconfigure(1, weight=0, minsize=324)
+        main.grid_rowconfigure(0, weight=1)
+        board_area = tk.Frame(main, bg=BG)
+        board_area.grid(row=0, column=0, sticky="nsew", padx=(0, 18))
+        self.turn_banner = self.label(board_area, "", TEXT, 14, True, BG)
+        self.turn_banner.pack(anchor="w", pady=(0, 7))
+        self.canvas = tk.Canvas(board_area, bg=BG, highlightthickness=0, takefocus=True)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda e: self.draw())
+        self.canvas.bind("<Button-1>", self.click)
+        self.label(board_area, "", MUTED, 10, bg=BG, textvariable=self.status, wraplength=620, justify="left").pack(anchor="w", pady=(5, 0))
+
+        side = tk.Frame(main, bg=PANEL, padx=15, pady=15, width=324)
+        side.grid(row=0, column=1, sticky="nsew")
+        side.grid_propagate(False)
+        side.grid_columnconfigure(0, weight=1)
+        side.grid_rowconfigure(7, weight=1)
+        self.label(side, "TREASURIES", MUTED, 10, True).grid(row=0, column=0, sticky="w")
+        self.players = {}
+        stats = tk.Frame(side, bg=PANEL)
+        stats.grid(row=1, column=0, sticky="ew", pady=(7, 13))
+        stats.grid_columnconfigure((0, 1), weight=1, uniform="players")
+        for i, color in enumerate((WHITE, BLACK)):
+            card = tk.Frame(stats, bg=BG, padx=10, pady=10, highlightthickness=1)
+            card.grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
+            name = self.label(card, color, MUTED, 10, True, BG)
+            name.pack(anchor="w")
+            cash = self.label(card, "", GOLD, 21, True, BG)
+            cash.pack(anchor="w")
+            upkeep = self.label(card, "", MUTED, 9, bg=BG)
+            upkeep.pack(anchor="w")
+            self.players[color] = (card, name, cash, upkeep)
+        self.label(side, "CURRENT TURN", MUTED, 10, True).grid(row=2, column=0, sticky="w")
+        ledger = tk.Frame(side, bg=PANEL)
+        ledger.grid(row=3, column=0, sticky="ew", pady=(5, 10))
+        ledger.grid_columnconfigure(1, weight=1)
+        self.ledger = {}
+        for i, (key, title) in enumerate((("income", "Income"), ("upkeep", "Upkeep paid"), ("move", "Movement"), ("severance", "Severance"))):
+            self.label(ledger, title, MUTED).grid(row=i, column=0, sticky="w", pady=2)
+            val = self.label(ledger, "", TEXT, 11, True)
+            val.grid(row=i, column=1, sticky="e")
+            self.ledger[key] = val
+
+        actions = tk.Frame(side, bg=BG, padx=10, pady=10)
+        actions.grid(row=4, column=0, sticky="ew", pady=(0, 10))
+        self.selection_label = self.label(actions, "Select a piece", TEXT, 10, True, BG, wraplength=250, justify="left")
+        self.selection_label.pack(anchor="w")
+        self.dismiss_btn = self.button(actions, "Dismiss piece", self.dismiss)
+        self.dismiss_btn.pack(fill="x", pady=(8, 0))
+        self.end_btn = self.button(side, "End turn", self.end_turn, primary=True)
+        self.end_btn.grid(row=5, column=0, sticky="ew", pady=(0, 12))
+        self.label(side, "TURN HISTORY", MUTED, 10, True).grid(row=6, column=0, sticky="w")
+        logbox = tk.Frame(side, bg=BG)
+        logbox.grid(row=7, column=0, sticky="nsew", pady=(6, 0))
+        scroll = ttk.Scrollbar(logbox)
+        scroll.pack(side="right", fill="y")
+        self.history = tk.Text(logbox, bg=BG, fg=TEXT, font=(FONT, 9), relief="flat", padx=8, pady=7,
+                               wrap="word", height=6, state="disabled", yscrollcommand=scroll.set,
+                               highlightthickness=0)
+        self.history.pack(fill="both", expand=True)
+        scroll.configure(command=self.history.yview)
+        self.log_length = 0
+
+    def display_square(self, sq):
+        return (7 - sq[0], 7 - sq[1]) if self.flipped else sq
+
+    def draw(self):
+        c = self.canvas
+        c.delete("all")
+        w, h = c.winfo_width(), c.winfo_height()
+        size = max(8, (min(w, h) - 36) // 8 * 8)
+        self.board_size = size
+        s = self.square_size = size // 8
+        ox = (w - size) // 2
+        oy = (h - size) // 2
+        self.board_origin = ox, oy
+        moves = {m.target: m for m in self.game.moves_from(self.selected)} if self.selected else {}
+        unpriced = {m.target: m for m in self.game.moves_from(self.selected, affordable=False)} if self.selected else {}
+        for y in range(8):
+            for x in range(8):
+                sq = (x, y)
+                dx, dy = self.display_square(sq)
+                a, b = ox + dx*s, oy + dy*s
+                fill = LIGHT if (x+y) % 2 == 0 else DARK
+                if sq == self.selected:
+                    fill = "#e9bd66"
+                elif sq in moves:
+                    fill = "#c1cf9a" if (x+y) % 2 == 0 else "#a2bc87"
+                c.create_rectangle(a, b, a+s, b+s, fill=fill, outline="")
+                p = self.game.board.get(sq)
+                if p:
+                    glyph = PIECES[p.kind]
+                    color = "#fff8eb" if p.color == WHITE else "#202e36"
+                    outline = "#53665f" if p.color == WHITE else "#eee2ce"
+                    center = (a+s/2, b+s/2-3)
+                    font = (PIECE_FONT, max(13, int(s*0.55)))
+                    for ex, ey in ((-1,0),(1,0),(0,-1),(0,1)):
+                        c.create_text(center[0]+ex, center[1]+ey, text=glyph, font=font, fill=outline)
+                    c.create_text(*center, text=glyph, font=font, fill=color)
+                    if p.color == self.game.turn and p.used:
+                        r = max(3, s//14)
+                        c.create_oval(a+5,b+5,a+5+2*r,b+5+2*r,fill="#436455",outline="")
+                if sq in moves:
+                    m = moves[sq]
+                    if p and p.color != self.game.turn:
+                        c.create_rectangle(a+2,b+2,a+s-2,b+s-2,outline="#a43e35",width=3)
+                    elif not p:
+                        r = max(3, s//13)
+                        c.create_oval(a+s/2-r,b+s/2-r,a+s/2+r,b+s/2+r,fill="#56764b",outline="")
+                    c.create_text(a+s/2, b+s-4, text=dollars(m.cost), anchor="s",
+                                  fill="#24392d", font=(FONT, max(8,s//9), "bold"))
+                elif sq in unpriced and not p:
+                    c.create_text(a+s/2,b+s/2,text=dollars(unpriced[sq].cost),fill="#87674b",font=(FONT,max(8,s//9)))
+        for i in range(8):
+            file = chr(97 + (7-i if self.flipped else i))
+            rank = str(i+1 if self.flipped else 8-i)
+            c.create_text(ox+(i+.5)*s, oy+size+11, text=file, fill=MUTED, font=(FONT,9))
+            c.create_text(ox-12, oy+(i+.5)*s, text=rank, fill=MUTED, font=(FONT,9))
+
+    def refresh(self):
+        g = self.game
+        self.turn_banner.configure(text=f"{g.winner} wins — {g.end_reason}" if g.winner else f"Round {g.round}  ·  {g.turn} to move")
+        for color, (card, name, cash, upkeep) in self.players.items():
+            card.configure(highlightbackground=GOLD if color == g.turn else LINE)
+            name.configure(fg=TEXT if color == g.turn else MUTED)
+            cash.configure(text=dollars(g.cash[color]))
+            upkeep.configure(text=f"Next upkeep: {dollars(g.upkeep(color))}")
+        for key, value in (("income", g.turn_income), ("upkeep", -g.turn_upkeep),
+                           ("move", -g.turn_movement), ("severance", -g.turn_severance)):
+            self.ledger[key].configure(text=("+" if key == "income" else "−" if value else "") + dollars(abs(value)))
+        p = g.board.get(self.selected)
+        if p and p.color == g.turn:
+            cost = 2*UPKEEP[p.kind]
+            self.selection_label.configure(text=f"{p.color} {NAMES[p.kind]} · {notation(self.selected)}\nUpkeep {dollars(UPKEEP[p.kind])}" + (" · already moved" if p.used else ""))
+            self.dismiss_btn.configure(text=f"Dismiss · {dollars(cost)}", state="normal" if p.kind != "K" and not g.winner and cost <= g.cash[g.turn] else "disabled")
+        else:
+            self.selection_label.configure(text="Select a piece")
+            self.dismiss_btn.configure(text="Dismiss piece", state="disabled")
+        self.end_btn.configure(state="disabled" if g.winner else "normal")
+        if len(g.log) != self.log_length:
+            self.history.configure(state="normal")
+            if self.log_length == 0:
+                self.history.delete("1.0", "end")
+            for line in g.log[self.log_length:]:
+                self.history.insert("end", line + "\n\n")
+            self.history.configure(state="disabled")
+            self.history.see("end")
+            self.log_length = len(g.log)
+        self.draw()
+
+    def clear_selection(self):
+        self.selected = None
+        self.refresh()
+
+    def click(self, event):
+        if self.game.winner:
+            return
+        self.canvas.focus_set()
+        ox, oy = self.board_origin
+        x, y = (event.x-ox)//self.square_size, (event.y-oy)//self.square_size
+        if not (0 <= x < 8 and 0 <= y < 8):
+            return
+        target = self.display_square((x, y))
+        g = self.game
+        move = next((m for m in g.moves_from(self.selected) if m.target == target), None) if self.selected else None
+        if move:
+            p = g.board[self.selected]
+            promotion = "Q"
+            if p.kind == "P" and target[1] in (0, 7):
+                promotion = self.promotion()
+                if promotion is None:
+                    return
+            try:
+                g.move(self.selected, target, promotion)
+            except RuleError as e:
+                self.status.set(str(e))
+                return
+            self.selected = None
+            self.status.set(f"{g.winner} wins!" if g.winner else f"Move completed for {dollars(move.cost)}. Choose another piece or end your turn.")
+            self.refresh()
+        elif target in g.board and g.board[target].color == g.turn:
+            self.selected = None if self.selected == target else target
+            self.status.set("Piece already moved this turn." if self.selected and g.board[target].used else "Highlighted squares are affordable moves.")
+            self.refresh()
+        elif self.selected:
+            self.status.set("That square is unavailable or unaffordable.")
+        else:
+            self.status.set(f"Select a {g.turn.lower()} piece.")
+
+    def promotion(self):
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Promotion")
+        dlg.configure(bg=PANEL, padx=18, pady=18)
+        dlg.transient(self.root)
+        dlg.grab_set()
+        result = []
+        self.label(dlg, "Choose your promotion · free", TEXT, 12, True).pack(pady=(0, 12))
+        for kind in ("Q", "R", "B", "N"):
+            def choose(k=kind):
+                result.append(k)
+                dlg.destroy()
+            self.button(dlg, f"{NAMES[kind].title()} · {dollars(UPKEEP[kind])}/turn", choose).pack(fill="x", pady=3)
+        self.root.wait_window(dlg)
+        return result[0] if result else None
+
+    def dismiss(self):
+        p = self.game.board.get(self.selected)
+        if not p:
+            return
+        if not messagebox.askyesno("Dismiss piece", f"Remove your {NAMES[p.kind]} permanently for {dollars(2*UPKEEP[p.kind])}?\nFuture upkeep decreases by {dollars(UPKEEP[p.kind])} per turn.", parent=self.root):
+            return
+        try:
+            self.game.dismiss(self.selected)
+            self.selected = None
+            self.status.set("Piece dismissed. Its upkeep is reduced starting next turn.")
+            self.refresh()
+        except RuleError as e:
+            self.status.set(str(e))
+
+    def end_turn(self):
+        if self.game.winner:
+            return
+        self.game.end_turn()
+        self.selected = None
+        self.status.set(f"{self.game.winner} wins!" if self.game.winner else f"{self.game.turn} to move. Unspent cash has carried over.")
+        self.refresh()
+
+    def flip(self):
+        self.flipped = not self.flipped
+        self.draw()
+
+    def new_game(self):
+        if not messagebox.askyesno("New game", "Discard the current match and start a new game?", parent=self.root):
+            return
+        dlg = tk.Toplevel(self.root)
+        dlg.title("New match")
+        dlg.configure(bg=PANEL, padx=18, pady=18)
+        dlg.transient(self.root)
+        dlg.grab_set()
+        income = tk.StringVar(value="100")
+        policy = tk.StringVar(value="desertion")
+        self.label(dlg, "Income per player each turn ($)", TEXT, 11, True).pack(anchor="w")
+        ttk.Spinbox(dlg, from_=5, to=500, textvariable=income, width=12).pack(fill="x", pady=(8, 15))
+        self.label(dlg, "If upkeep cannot be paid", TEXT, 11, True).pack(anchor="w")
+        ttk.Radiobutton(dlg, text="Random non-king desertion", value="desertion", variable=policy).pack(anchor="w", pady=4)
+        ttk.Radiobutton(dlg, text="Immediate bankruptcy", value="bankruptcy", variable=policy).pack(anchor="w", pady=4)
+        def start():
+            try:
+                g = Game(int(income.get()), policy.get())
+            except ValueError as e:
+                messagebox.showerror("Invalid settings", str(e), parent=dlg)
+                return
+            self.game = g
+            self.selected = None
+            self.log_length = 0
+            self.status.set("Select a white piece to begin.")
+            self.refresh()
+            dlg.destroy()
+        self.button(dlg, "Start match", start, True).pack(fill="x", pady=(14, 0))
+
+    def rules(self):
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Budget Chess — Rules")
+        dlg.geometry("560x610")
+        dlg.configure(bg=PANEL, padx=18, pady=18)
+        self.label(dlg, "Budget Chess", GOLD, 17, True).pack(anchor="w", pady=(0, 8))
+        text = tk.Text(dlg, wrap="word", font=(FONT,11), bg=PANEL, fg=TEXT, relief="flat", highlightthickness=0)
+        text.pack(fill="both", expand=True)
+        text.insert("1.0", """Two local players share this board. Capture the enemy king to win.
+
+ECONOMY
+Each turn starts with income (normally $100) minus upkeep. Unspent money remains in your treasury.
+
+Upkeep / severance per piece:
+Pawn $2 / $4
+Knight or bishop $6 / $12
+Rook $10 / $20
+Queen $18 / $36
+King free / cannot dismiss
+
+MOVEMENT
+Move any number of different pieces, but each may move only once per turn. Normal chess movement applies. Each square traveled costs $5; knights cost $15. Castling costs $10 and uses both pieces. En passant is free. Promotion to Q/R/B/N is free.
+
+A pawn advancing two squares can be captured en passant during the entire next opposing turn, provided the usual geometric conditions are met.
+
+There is no mandatory response to check and no restriction on king movement into attacked squares, including during castling.
+
+DISMISSAL & SHORTFALL
+Dismiss selected non-king pieces for twice their upkeep. The savings start next turn. At lower configured income, unpaid upkeep can cause random non-king desertion or immediate bankruptcy, according to match settings.
+
+End your turn at any time; passing is allowed. Highlighted squares show affordable destinations. A small dot marks a piece already used this turn.""")
+        text.configure(state="disabled")
+        self.button(dlg, "Close", dlg.destroy, True).pack(fill="x", pady=(10,0))
+
+
+def main():
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
