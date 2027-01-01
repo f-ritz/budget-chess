@@ -41,19 +41,64 @@ class BoardStyle:
     light: str
     dark: str
     finish: str = "flat"
+    profile: str = ""
+    veins: tuple[str, str] = ("#aaa5a0", "#e4e0da")
 
 
+# Keep all original keys so saved v0.3.x appearances remain compatible.
 BOARDS = {
     "Meadow": BoardStyle("#e9e7cd", "#819c68"),
-    "Walnut": BoardStyle("#e7c49c", "#956744", "wood"),
-    "Maple": BoardStyle("#f2dfba", "#b7956a", "wood"),
     "Glacier": BoardStyle("#e1ebed", "#769aac"),
     "Slate": BoardStyle("#d9dddf", "#75828b"),
-    "Rosewood": BoardStyle("#ead4c9", "#a77275", "wood"),
-    "Marble": BoardStyle("#e8e7e2", "#81888d", "marble"),
     "Nightfall": BoardStyle("#bec7dc", "#56658b"),
     "Sandstone": BoardStyle("#f2e4ce", "#bd9d77"),
+
+    # Hardwood inlays.
+    "Walnut": BoardStyle("#e7c49c", "#956744", "wood", "walnut"),
+    "Maple": BoardStyle("#f2dfba", "#b7956a", "wood", "maple"),
+    "Rosewood": BoardStyle("#ead4c9", "#a77275", "wood", "rosewood"),
+    "White Oak": BoardStyle("#ead4ad", "#a58156", "wood", "oak"),
+    "Cherry": BoardStyle("#edcfb0", "#b06e52", "wood", "cherry"),
+    "Mahogany": BoardStyle("#e3c5aa", "#85564b", "wood", "mahogany"),
+    "Teak": BoardStyle("#e1c5a1", "#a07c50", "wood", "teak"),
+    "Birch": BoardStyle("#f4e5c5", "#b4a17b", "wood", "birch"),
+    "Zebrawood": BoardStyle("#e6c69b", "#a57c50", "wood", "zebra"),
+    "Burlwood": BoardStyle("#e8cba1", "#9c7855", "wood", "burl"),
+
+    # Polished mineral surfaces with individually colored veins.
+    "Marble": BoardStyle("#e8e7e2", "#81888d", "marble", "classic", ("#a2aaa8", "#dae0dc")),
+    "Carrara": BoardStyle("#f0efeb", "#8b9399", "marble", "carrara", ("#89959e", "#dbe0e3")),
+    "Calacatta Gold": BoardStyle("#f3ede2", "#a59785", "marble", "calacatta", ("#b28a53", "#f0ddad")),
+    "Nero & Bianco": BoardStyle("#eeece4", "#66696f", "marble", "nero", ("#7c858a", "#edeee8")),
+    "Verde Alpi": BoardStyle("#e0e8d8", "#6d8a77", "marble", "verde", ("#6c967d", "#e2ebc9")),
+    "Emperador": BoardStyle("#ecdfce", "#997b67", "marble", "emperador", ("#a58469", "#f2dbc0")),
+    "Rosso Levanto": BoardStyle("#efd9d8", "#986975", "marble", "rosso", ("#ad737b", "#f2e2d9")),
+    "Blue Sodalite": BoardStyle("#dce9ef", "#7085a4", "marble", "sodalite", ("#7094bd", "#dfeaf4")),
+
+    # Brushed and satin-finished metal plates.
+    "Brushed Steel": BoardStyle("#d7dde0", "#818c99", "metal", "steel"),
+    "Titanium": BoardStyle("#d8e0df", "#839598", "metal", "titanium"),
+    "Copper": BoardStyle("#edc4aa", "#ab745a", "metal", "copper"),
+    "Brass": BoardStyle("#ecd49b", "#a3834a", "metal", "brass"),
+    "Bronze": BoardStyle("#dec9ad", "#93775c", "metal", "bronze"),
+    "Silver & Gunmetal": BoardStyle("#d8dee4", "#6b7987", "metal", "gunmetal"),
+    "Anodized Blue": BoardStyle("#c8dce8", "#6486ad", "metal", "anodized"),
+    "Champagne Gold": BoardStyle("#eee1bd", "#b39b68", "metal", "champagne"),
 }
+
+BOARD_FAMILIES = {
+    "All finishes": None,
+    "Solid colors": "flat",
+    "Wood": "wood",
+    "Marble": "marble",
+    "Metal": "metal",
+}
+
+
+def boards_in_family(family):
+    finish = BOARD_FAMILIES.get(family)
+    return tuple(name for name, style in BOARDS.items() if finish is None or style.finish == finish)
+
 
 PIECE_SETS = ("Regency", "Modern", "Medallions", "Classic glyphs")
 
@@ -65,6 +110,12 @@ PRESETS = {
     "Midnight Club": ("Midnight", "Nightfall", "Modern"),
     "Rosewood": ("Parchment", "Rosewood", "Medallions"),
     "Monochrome": ("High Contrast", "Slate", "Modern"),
+    "Foundry": ("Graphite", "Brushed Steel", "Modern"),
+    "Copperworks": ("Parchment", "Copper", "Regency"),
+    "Marble Hall": ("High Contrast", "Carrara", "Regency"),
+    "Palazzo": ("Parchment", "Calacatta Gold", "Medallions"),
+    "Mahogany Study": ("Woodland", "Mahogany", "Regency"),
+    "Titanium Night": ("Midnight", "Titanium", "Modern"),
 }
 
 

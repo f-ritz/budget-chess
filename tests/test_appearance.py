@@ -3,8 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from appearance import THEMES, BOARDS, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences
-from artwork import board_image, piece_image
+from appearance import (THEMES, BOARDS, BOARD_FAMILIES, boards_in_family, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences)
+from artwork import board_image, material_tile, piece_image
+from PIL import ImageStat
+import hashlib
 from engine import WHITE, BLACK
 
 
@@ -38,20 +40,41 @@ class AppearanceTests(unittest.TestCase):
                 self.assertIn(board,BOARDS)
                 self.assertIn(pieces,PIECE_SETS)
 
-    def test_every_board_has_eight_by_eight_squares(self):
+    def test_board_finish_filters(self):
+        self.assertEqual(boards_in_family("All finishes"),tuple(BOARDS))
+        self.assertEqual([len(boards_in_family(f)) for f in ("Solid colors","Wood","Marble","Metal")],[5,10,8,8])
+        grouped=[b for family in BOARD_FAMILIES if family!="All finishes" for b in boards_in_family(family)]
+        self.assertEqual(len(grouped),len(set(grouped)))
+        self.assertEqual(set(grouped),set(BOARDS))
+
+    def test_original_board_choices_are_preserved(self):
+        for board in ("Meadow","Walnut","Maple","Glacier","Slate","Rosewood","Marble","Nightfall","Sandstone"):
+            self.assertEqual(Preferences.from_dict({"board":board}).board,board)
+
+    def test_every_board_has_distinct_readable_squares(self):
+        fingerprints=set()
         for style in BOARDS:
             with self.subTest(style=style):
                 image=board_image(style,320)
                 self.assertEqual(image.size,(320,320))
-                self.assertNotEqual(image.getpixel((20,20)),image.getpixel((60,20)))
-                # opposite diagonal squares are the same basic color family
-                a,b=image.getpixel((20,20)),image.getpixel((60,60))
-                self.assertLess(sum(abs(x-y) for x,y in zip(a,b)),52)
+                light=ImageStat.Stat(image.crop((2,2,38,38)))
+                dark=ImageStat.Stat(image.crop((42,2,78,38)))
+                diagonal=ImageStat.Stat(image.crop((42,42,78,78)))
+                self.assertGreater(sum(light.mean)/3-sum(dark.mean)/3,28)
+                self.assertLess(sum(abs(x-y) for x,y in zip(light.mean,diagonal.mean)),48)
+                if BOARDS[style].finish=="flat":
+                    self.assertEqual(light.stddev,[0,0,0])
+                else:
+                    self.assertGreater(sum(light.stddev)/3,1.5)
+                fingerprints.add(hashlib.sha256(image.tobytes()).hexdigest())
+        self.assertEqual(len(fingerprints),len(BOARDS))
 
     def test_textures_are_deterministic(self):
-        first=board_image("Walnut",320).tobytes()
-        board_image.cache_clear()
-        self.assertEqual(board_image("Walnut",320).tobytes(),first)
+        for board in ("Walnut","Carrara","Brushed Steel"):
+            first=material_tile(board,0,0).tobytes()
+            self.assertNotEqual(first,material_tile(board,0,1).tobytes())
+            material_tile.cache_clear()
+            self.assertEqual(material_tile(board,0,0).tobytes(),first)
 
     def test_piece_images_are_distinct_and_transparent(self):
         for style in PIECE_SETS[:-1]:

@@ -4,6 +4,7 @@ All designs are drawn procedurally. No external chess artwork is used.
 """
 import math
 import random
+import zlib
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageColor
 from appearance import BOARDS
@@ -16,44 +17,161 @@ def tint(rgb, shift):
     return tuple(max(0, min(255, round(c + shift))) for c in rgb)
 
 
-@lru_cache(maxsize=16)
+def mix(a, b, strength):
+    return tuple(max(0, min(255, round(x+(y-x)*strength))) for x,y in zip(a,b))
+
+
+# Material-specific grain density, figure, contrast, and pore intensity.
+WOOD = {
+    "walnut":   (0.55, 9.0, 24.0, 0.12),
+    "maple":    (0.95, 3.5, 13.0, 0.08),
+    "rosewood": (0.62, 6.0, 26.0, 0.13),
+    "oak":      (0.47, 11.0, 25.0, 0.22),
+    "cherry":   (0.72, 4.0, 18.0, 0.10),
+    "mahogany": (0.40, 6.0, 25.0, 0.14),
+    "teak":     (0.54, 5.0, 21.0, 0.16),
+    "birch":    (0.84, 3.0, 12.0, 0.08),
+    "zebra":    (0.29, 3.5, 39.0, 0.08),
+    "burl":     (0.36, 8.5, 29.0, 0.12),
+}
+
+# Vein count/scale, width, and contrast per mineral.
+MARBLE = {
+    "classic":   (0.095, 0.20, 0.56),
+    "carrara":   (0.100, 0.17, 0.60),
+    "calacatta": (0.063, 0.23, 0.72),
+    "nero":      (0.102, 0.16, 0.72),
+    "verde":     (0.112, 0.21, 0.70),
+    "emperador": (0.155, 0.22, 0.54),
+    "rosso":     (0.135, 0.20, 0.65),
+    "sodalite":  (0.082, 0.25, 0.70),
+}
+
+# Directional brush intensity, reflected light and anisotropy.
+METAL = {
+    "steel":     (0.17, 32.0, 0.32),
+    "titanium":  (0.12, 20.0, 0.26),
+    "copper":    (0.16, 34.0, 0.42),
+    "brass":     (0.15, 39.0, 0.36),
+    "bronze":    (0.19, 24.0, 0.25),
+    "gunmetal":  (0.18, 42.0, 0.36),
+    "anodized":  (0.14, 30.0, 0.42),
+    "champagne": (0.13, 38.0, 0.35),
+}
+
+TEX_SIZE = 144
+
+
+def noise(rng, width, height, size=TEX_SIZE):
+    """Seeded, interpolated scalar field with independently controlled grain axes."""
+    sample = Image.frombytes("L", (width, height),
+                             bytes(rng.randrange(256) for _ in range(width*height)))
+    return sample.resize((size,size), Image.Resampling.BICUBIC).tobytes()
+
+
+@lru_cache(maxsize=180)
+def material_tile(style_name, tone, variant):
+    """Create one deterministic material sample; resize/reuse it at any board size."""
+    style = BOARDS[style_name]
+    base = ImageColor.getrgb(style.light if tone == 0 else style.dark)
+    n = TEX_SIZE
+    rng = random.Random(zlib.crc32(style_name.encode("utf-8")) + 4001*tone + 8779*variant)
+    coarse = noise(rng,5,5)
+    fine = noise(rng,52,52)
+    pixels = []
+    phase = rng.uniform(0,math.tau)
+
+    if style.finish == "wood":
+        freq, figure, contrast, pores = WOOD[style.profile]
+        grain = noise(rng,7,110)
+        mid = noise(rng,12,32)
+        basin_x, basin_y = rng.uniform(15,130),rng.uniform(15,130)
+        for y in range(n):
+            for x in range(n):
+                i=y*n+x
+                shift=(coarse[i]-128)/128
+                curve=y + figure*(math.sin(x*.025+phase)+.65*shift) + 2.2*math.sin(x*.063+phase)
+                if style.profile == "burl":
+                    curve=math.hypot((x-basin_x)*.72,y-basin_y) + 7*math.sin(y*.055+phase) + 8*shift
+                phase_at=curve*freq + 1.1*math.sin(curve*.062+phase)
+                ring=math.sin(phase_at)
+                narrow=max(0,ring)**10
+                # Cross-grain mineral variation and narrow pores.
+                delta=contrast*(ring*.45-narrow*.5) + (grain[i]-128)*pores + (mid[i]-128)*.08 + (fine[i]-128)*.025 + shift*5
+                if style.profile == "zebra":
+                    delta+=contrast*.48*math.sin(curve*.15+phase)
+                pixels.append(tint(base,delta))
+    elif style.finish == "marble":
+        freq, width, strength = MARBLE[style.profile]
+        cloud=noise(rng,9,8)
+        disruption=noise(rng,25,22)
+        vein_color=ImageColor.getrgb(style.veins[tone])
+        angle=rng.uniform(.62,1.0)
+        for y in range(n):
+            for x in range(n):
+                i=y*n+x
+                large=(coarse[i]-128)/128
+                small=(cloud[i]-128)/128
+                warp=large*1.85 + small*.48 + (disruption[i]-128)*.0035
+                main=(x*angle+y*.72)*freq + warp + phase
+                distance=abs(math.sin(main))
+                primary=max(0,1-distance/width)**1.45
+                secondary_distance=abs(math.sin((x*.92-y*.47)*freq*1.63 + warp*.82 + (disruption[i]-128)*.008+phase))
+                secondary=max(0,1-secondary_distance/(width*.34))**1.7
+                # A broad mineral cloud beneath thin, interleaving polished veins.
+                shift=large*13+small*7+(fine[i]-128)*.028+(1-distance)*4.5
+                mineral=tint(base,shift)
+                amount=min(.89,strength*primary + strength*.46*secondary)
+                pixels.append(mix(mineral,vein_color,amount))
+    elif style.finish == "metal":
+        brush_strength, sheen, slope = METAL[style.profile]
+        brush=noise(rng,4,138)
+        wider=noise(rng,12,75)
+        center=rng.uniform(42,120)
+        for y in range(n):
+            for x in range(n):
+                i=y*n+x
+                # A broad specular band, horizontal abrasion, and fine satin grain.
+                spec=math.exp(-((x+y*slope-center)/36)**2)
+                glint=math.exp(-((x+y*slope-center-31)/10)**2)*.11
+                shift=sheen*(spec+glint-.43)+(brush[i]-128)*brush_strength+(wider[i]-128)*.055+(fine[i]-128)*.025
+                pixels.append(tint(base,shift))
+    else:
+        return Image.new("RGB",(n,n),base)
+
+    img=Image.new("RGB",(n,n))
+    img.putdata(pixels)
+    return img
+
+
+@lru_cache(maxsize=12)
 def board_image(style_name, size):
-    """Create an 8×8 board with stable, subtle grain for textured finishes."""
+    """Scale the original material textures onto 64 alternating squares."""
     board = BOARDS[style_name]
-    tile = max(1, size // 8)
-    size = 8 * tile
-    img = Image.new("RGB", (size, size))
-    draw = ImageDraw.Draw(img)
-    colors = (ImageColor.getrgb(board.light), ImageColor.getrgb(board.dark))
-    rng = random.Random(4522)
+    tile=max(1,size//8)
+    size=8*tile
+    img=Image.new("RGB",(size,size))
+    draw=ImageDraw.Draw(img)
+    colors=(ImageColor.getrgb(board.light),ImageColor.getrgb(board.dark))
+    rng=random.Random(4522)
+    if board.finish != "flat":
+        # Six source samples are cached independently of board scale.
+        variants={(tone,v):material_tile(style_name,tone,v).resize((tile,tile),Image.Resampling.LANCZOS)
+                  for tone in (0,1) for v in range(3)}
     for y in range(8):
         for x in range(8):
-            left, top = x * tile, y * tile
-            color = colors[(x + y) % 2]
-            draw.rectangle((left, top, left+tile-1, top+tile-1), fill=color)
-            if board.finish == "wood":
-                # Irregular longitudinal grain, subtly different for each square.
-                for j in range(max(8, tile // 2)):
-                    h = rng.randrange(tile)
-                    delta = rng.choice((-8,-5,-3,3,5,8))
-                    phase = rng.uniform(0, 6.3)
-                    points = [(left+k, top+max(0,min(tile-1,h+round(1.5*math.sin(k/(tile/3+1)+phase))))) for k in range(0,tile,2)]
-                    draw.line(points, fill=tint(color, delta), width=1)
-            elif board.finish == "marble":
-                for j in range(4):
-                    start = rng.randrange(tile)
-                    phase = rng.uniform(0, 6.3)
-                    slope = rng.uniform(-0.9, 0.9)
-                    points = []
-                    for k in range(tile):
-                        yy = start + slope*k + 4*math.sin(k/9+phase)
-                        if 0 <= yy < tile:
-                            points.append((left+k, top+round(min(tile-1,yy))))
-                        elif len(points) > 1:
-                            draw.line(points, fill=tint(color,rng.choice((-8,8))), width=1)
-                            points = []
-                    if len(points)>1:
-                        draw.line(points, fill=tint(color,rng.choice((-8,8))),width=1)
+            left,top=x*tile,y*tile
+            tone=(x+y)%2
+            if board.finish=="flat":
+                draw.rectangle((left,top,left+tile-1,top+tile-1),fill=colors[tone])
+                continue
+            img.paste(variants[tone,rng.randrange(3)],(left,top))
+            if board.finish=="metal" and tile>=12:
+                # Fine bevel on individual metal inlays; not a heavy grid line.
+                draw.line((left,top,left+tile-1,top),fill=tint(colors[tone],18),width=1)
+                draw.line((left,top,left,top+tile-1),fill=tint(colors[tone],11),width=1)
+                draw.line((left,top+tile-1,left+tile-1,top+tile-1),fill=tint(colors[tone],-13),width=1)
+                draw.line((left+tile-1,top,left+tile-1,top+tile-1),fill=tint(colors[tone],-10),width=1)
     return img
 
 

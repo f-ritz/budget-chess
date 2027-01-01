@@ -8,9 +8,15 @@
 
 ## Appearance
 
-Open **Appearance** to mix and match board, piece and interface styles, preview them live, or use one of seven coordinated presets. Your choices are saved locally and can be changed mid-match.
+Open **Appearance** to mix and match board, piece and interface styles, preview them live, or use one of thirteen coordinated presets. Your choices are saved locally and can be changed mid-match.
 
-- **9 boards:** Meadow, Walnut, Maple, Glacier, Slate, Rosewood, Marble, Nightfall and Sandstone. Wood and marble finishes use original procedural textures.
+- **31 boards**, sorted by finish using the board-family selector:
+  - **Solid colors (5):** Meadow, Glacier, Slate, Nightfall, Sandstone.
+  - **Hardwood (10):** Walnut, Maple, Rosewood, White Oak, Cherry, Mahogany, Teak, Birch, Zebrawood, Burlwood.
+  - **Marble (8):** Marble, Carrara, Calacatta Gold, Nero & Bianco, Verde Alpi, Emperador, Rosso Levanto, Blue Sodalite.
+  - **Metal (8):** Brushed Steel, Titanium, Copper, Brass, Bronze, Silver & Gunmetal, Anodized Blue, Champagne Gold.
+  
+  Wood grain, mineral veining and directional metal sheen are generated procedurally and remain consistent at every board size.
 - **4 piece styles:** Regency (illustrated), Modern (geometric), Medallions (token-style) and Classic glyphs.
 - **6 interface themes:** Graphite, Parchment, Deep Ocean, Woodland, Midnight and High Contrast.
 
@@ -58,4 +64,4 @@ For Windows packaging, the GitHub Actions workflow runs the game-engine tests, g
 
 ## Status
 
-Version 0.3.0 supports appearance customization, a built-in computer opponent and hot-seat local multiplayer. Network multiplayer and match persistence are not included yet.
+Version 0.4.0 supports appearance customization, a built-in computer opponent and hot-seat local multiplayer. Network multiplayer and match persistence are not included yet.

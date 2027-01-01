@@ -61,17 +61,17 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: Budget Chess 0.3.0
+          tag_name: v0.4.0
+          name: Budget Chess 0.4.0
           target_commitish: ${{ github.sha }}
           files: release/*.exe
           fail_on_unmatched_files: true
           body: |
-            Appearance update: nine board finishes (including procedural wood and marble),
-            four original piece styles, six interface themes, seven coordinated presets,
-            and a live customization preview. Settings persist locally between launches.
-            Customize mid-match without losing your position or treasury.
-            Includes last-move highlighting and consistent move-cost indicators.
+            Expanded the board collection to 31 styles: 10 hardwood finishes,
+            eight marbles, eight metals, and five solid color palettes.
+            New procedural woodgrain, mineral veining, and brushed metal reflections.
+            Includes a board-finish filter and thirteen coordinated appearance presets.
+            Existing appearance preferences and all four piece sets remain compatible.
             All rules, offline AI and local multiplayer are preserved.
             Includes both a per-user installer and a portable executable.
             This build is unsigned; Windows SmartScreen may warn about an unrecognized publisher.

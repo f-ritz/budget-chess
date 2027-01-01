@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from app import App
 from engine import Game, WHITE, BLACK
-from appearance import Preferences, PRESETS, load_preferences
+from appearance import Preferences, PRESETS, boards_in_family, load_preferences
 
 
 def wait_for_human(root, app):
@@ -71,14 +71,23 @@ def main():
                 yield child
                 yield from all_children(child)
         combos = [w for w in all_children(dlg) if isinstance(w,ttk.Combobox)]
-        assert len(combos)==4
+        assert len(combos)==5
         combos[0].set("The Study")
         combos[0].event_generate("<<ComboboxSelected>>")
         root.update()
-        assert combos[1].get()=="Parchment" and combos[2].get()=="Walnut"
+        assert combos[1].get()=="Parchment" and combos[3].get()=="Walnut"
+        combos[2].set("Metal")
+        combos[2].event_generate("<<ComboboxSelected>>")
+        root.update()
+        assert tuple(combos[3]["values"])==boards_in_family("Metal")
+        assert combos[3].get() in boards_in_family("Metal")
+        combos[3].set("Copper")
+        combos[3].event_generate("<<ComboboxSelected>>")
+        root.update()
+        assert combos[0].get()=="Copperworks"
         next(w for w in all_children(dlg) if isinstance(w,tk.Button) and w.cget("text")=="Apply").invoke()
         root.update()
-        assert app.preferences == Preferences(*PRESETS["The Study"])
+        assert app.preferences == Preferences(*PRESETS["Copperworks"])
         assert load_preferences(path) == app.preferences
         assert app.game is g and app.selected==(0,1)
         assert snapshot == (g.turn,dict(g.cash),repr(g.board),list(g.log))
@@ -90,10 +99,10 @@ def main():
         app.apply_appearance(Preferences("Midnight","Nightfall","Modern"))
         root.update()
         assert len(app._art_images)>1
-        app.apply_appearance(Preferences("Parchment","Rosewood","Medallions"))
+        app.apply_appearance(Preferences("Parchment","Calacatta Gold","Medallions"))
         root.update()
         assert len(app._art_images)>1
-        print("Appearance presets, preview, persistence, all piece rendering modes and game continuity passed.")
+        print("Appearance presets, material-family filter, preview, persistence, all piece rendering modes and game continuity passed.")
     finally:
         root.destroy()
         temp.cleanup()

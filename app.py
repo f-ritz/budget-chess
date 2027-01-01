@@ -6,10 +6,10 @@ from tkinter import ttk, messagebox
 from engine import Game, WHITE, BLACK, NAMES, UPKEEP, RuleError, notation
 from computer import choose_action
 from PIL import ImageTk
-from appearance import (THEMES, BOARDS, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences)
+from appearance import (THEMES, BOARDS, BOARD_FAMILIES, boards_in_family, PIECE_SETS, PRESETS, Preferences, load_preferences, save_preferences)
 from artwork import board_image, piece_image
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PIECES = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
 FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 PIECE_FONT = "Segoe UI Symbol" if sys.platform == "win32" else "DejaVu Sans"
@@ -483,6 +483,7 @@ class App:
 
         theme=tk.StringVar(value=self.preferences.theme)
         board=tk.StringVar(value=self.preferences.board)
+        family=tk.StringVar(value="All finishes")
         pieces=tk.StringVar(value=self.preferences.pieces)
 
         def matching_preset():
@@ -498,7 +499,8 @@ class App:
             return combo
         preset_box=choose_row("Preset",preset,("Custom",*PRESETS))
         theme_box=choose_row("Interface",theme,tuple(THEMES))
-        board_box=choose_row("Board",board,tuple(BOARDS))
+        family_box=choose_row("Board finish",family,tuple(BOARD_FAMILIES))
+        board_box=choose_row("Board",board,boards_in_family(family.get()))
         piece_box=choose_row("Pieces",pieces,PIECE_SETS)
         preview=tk.Canvas(right,width=350,height=255,highlightthickness=0,bg=self.ui.bg)
         preview.pack()
@@ -535,12 +537,22 @@ class App:
             if preset.get() in PRESETS:
                 t,b,p=PRESETS[preset.get()]
                 theme.set(t); board.set(b); pieces.set(p)
+                family.set("All finishes")
+                board_box.configure(values=boards_in_family(family.get()))
             update_preview()
         def custom(event=None):
             preset.set(matching_preset())
             update_preview()
 
+        def filter_boards(event=None):
+            options=boards_in_family(family.get())
+            board_box.configure(values=options)
+            if board.get() not in options:
+                board.set(options[0])
+            custom()
+
         preset_box.bind("<<ComboboxSelected>>",apply_preset)
+        family_box.bind("<<ComboboxSelected>>",filter_boards)
         for combo in (theme_box,board_box,piece_box):
             combo.bind("<<ComboboxSelected>>",custom)
         update_preview()
